@@ -1,4 +1,4 @@
-name: Build Gravity Remote APK
+name: Gravity Remote V3
 
 on:
   workflow_dispatch:
@@ -31,7 +31,8 @@ jobs:
 
       - name: Install SDK
         run: |
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager --install "platforms;android-35"
+          sdkmanager --install "build-tools;35.0.0"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -39,24 +40,73 @@ jobs:
           gradle-version: '8.7'
           cache-disabled: true
 
-      - name: Check project
+      - name: Extract Project ZIP
         run: |
-          test -f settings.gradle
-          test -f build.gradle
-          test -f remote/build.gradle
-          test -f client/build.gradle
+          set -eux
+
+          ZIP_FILE="GravityRemoteController_Modern_v2.zip"
+
+          test -f "$ZIP_FILE"
+
+          mkdir -p source
+
+          unzip -q "$ZIP_FILE" -d source
+
+          echo "=== FILE PROJECT ==="
+          find source -maxdepth 4 -type f | head -100
+
+      - name: Find Gradle Project
+        run: |
+          set -eu
+
+          SETTINGS=$(find source -type f \
+            -name settings.gradle \
+            -print -quit)
+
+          if [ -z "$SETTINGS" ]; then
+            SETTINGS=$(find source -type f \
+              -name settings.gradle.kts \
+              -print -quit)
+          fi
+
+          if [ -z "$SETTINGS" ]; then
+            echo "ERROR: settings.gradle tidak ditemukan"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS")
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "Project ditemukan: $PROJECT_DIR"
 
       - name: Build APK
         run: |
-          gradle --no-daemon --stacktrace \
-          :remote:assembleDebug \
-          :client:assembleDebug
+          set -eux
+
+          gradle --no-daemon \
+            -p "$PROJECT_DIR" \
+            :remote:assembleDebug \
+            :client:assembleDebug
+
+      - name: Collect APK
+        run: |
+          set -eux
+
+          mkdir -p output
+
+          find "$PROJECT_DIR" \
+            -path "*/build/outputs/apk/debug/*.apk" \
+            -exec cp {} output/ \;
+
+          ls -lh output/
+
+          test -n "$(find output -name '*.apk')"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Gravity-APKs
-          path: |
-            remote/build/outputs/apk/debug/*.apk
-            client/build/outputs/apk/debug/*.apk
+          name: Gravity-Remote-Client-APKs
+          path: output/*.apk
           if-no-files-found: error
+          retention-days: 14
