@@ -3,8 +3,7 @@ name: Build Gravity Remote APK
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [ main ]
 
 permissions:
   contents: read
@@ -13,7 +12,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 35
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,8 +27,7 @@ jobs:
 
       - name: Install SDK
         run: |
-          sdkmanager --install "platforms;android-35"
-          sdkmanager --install "build-tools;35.0.0"
+          sdkmanager --install "platforms;android-34" "build-tools;34.0.0"
           yes | sdkmanager --licenses
 
       - name: Setup Gradle
@@ -39,18 +36,25 @@ jobs:
           gradle-version: '8.7'
           cache-disabled: true
 
+      - name: Unzip project
+        run: |
+          python3 -c "import zipfile, glob; [zipfile.ZipFile(f).extractall('extracted') for f in glob.glob('*.zip')]"
+          PROJECT_DIR=$(find extracted -name "settings.gradle*" -exec dirname {} \; | head -n 1)
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          echo "Found: $PROJECT_DIR"
+          ls -la "$PROJECT_DIR"
+
       - name: Build APK
         run: |
-          gradle --no-daemon \
-          :remote:assembleDebug \
-          :client:assembleDebug
+          cd "$PROJECT_DIR"
+          gradle --no-daemon :remote:assembleDebug :client:assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Gravity-Remote-Client-APK
+          name: Gravity-Remote-APK
           path: |
-            remote/build/outputs/apk/debug/*.apk
-            client/build/outputs/apk/debug/*.apk
+            extracted/**/remote/build/outputs/apk/debug/*.apk
+            extracted/**/client/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
